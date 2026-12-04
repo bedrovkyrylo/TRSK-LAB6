@@ -1,6 +1,7 @@
 import os
 
 import grpc
+from opentelemetry.instrumentation.grpc import client_interceptor
 
 from app.errors import ServiceError
 from app.grpc_gen import auth_pb2, auth_pb2_grpc
@@ -15,7 +16,9 @@ def _get_stub():
     global _stub
     if _stub is None:
         channel = grpc.insecure_channel(os.environ["USER_SERVICE_GRPC_ADDR"])
-        channel = grpc.intercept_channel(channel, AuthMetadataClientInterceptor())
+        channel = grpc.intercept_channel(
+            channel, client_interceptor(), AuthMetadataClientInterceptor()
+        )
         _stub = auth_pb2_grpc.AuthServiceStub(channel)
     return _stub
 
