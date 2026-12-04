@@ -10,10 +10,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY migrations ./migrations
+COPY gunicorn.conf.py .
 
 RUN useradd --create-home appuser
 USER appuser
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "flask --app app.views db upgrade && exec gunicorn --bind 0.0.0.0:8080 app.views:app"]
+CMD ["sh", "-c", "flask --app app.views db upgrade && exec gunicorn -c gunicorn.conf.py app.views:app"]
