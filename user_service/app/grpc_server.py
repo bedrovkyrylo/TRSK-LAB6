@@ -5,6 +5,7 @@ import grpc
 from flask_jwt_extended import decode_token
 from flask_jwt_extended.exceptions import JWTExtendedException
 from jwt.exceptions import PyJWTError
+from opentelemetry.instrumentation.grpc import server_interceptor
 
 from app.auth import ROLE_ADMIN, ROLE_AUDITOR
 from app.grpc_gen import auth_pb2, auth_pb2_grpc
@@ -64,7 +65,10 @@ def start_grpc_server():
     port = os.environ.get("GRPC_PORT", "50051")
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=8),
-        interceptors=(RBACServerInterceptor(METHOD_ROLES, resolve_identity),),
+        interceptors=[
+            server_interceptor(),
+            RBACServerInterceptor(METHOD_ROLES, resolve_identity),
+        ],
     )
     auth_pb2_grpc.add_AuthServiceServicer_to_server(AuthServicer(), server)
     server.add_insecure_port(f"[::]:{port}")
