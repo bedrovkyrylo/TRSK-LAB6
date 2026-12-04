@@ -1,0 +1,19 @@
+info:
+  name: RPC forbidden (user)
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rpc"
+  body:
+    type: json
+    data: '{"jsonrpc": "2.0", "method": "create_global_category", "params": {"name": "X"}, "id": 1}'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

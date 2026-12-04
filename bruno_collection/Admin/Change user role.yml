@@ -1,0 +1,19 @@
+info:
+  name: Change user role
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{userServiceUrl}}/user/4/role"
+  body:
+    type: json
+    data: '{"role": "auditor"}'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

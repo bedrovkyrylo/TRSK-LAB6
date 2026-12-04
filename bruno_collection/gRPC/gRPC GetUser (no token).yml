@@ -1,0 +1,13 @@
+info:
+  name: gRPC GetUser (no token)
+  type: grpc
+  seq: 5
+
+grpc:
+  url: "{{grpcAddress}}"
+  method: /auth.AuthService/ValidateToken
+  methodType: unary
+  protoFilePath: ../proto/auth.proto
+  message:
+    - title: message 1
+      message: '{"token": "{{accessToken}}"}'

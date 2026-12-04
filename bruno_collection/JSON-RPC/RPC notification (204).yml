@@ -1,0 +1,19 @@
+info:
+  name: RPC notification (204)
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rpc"
+  body:
+    type: json
+    data: '{"jsonrpc": "2.0", "method": "list_categories"}'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

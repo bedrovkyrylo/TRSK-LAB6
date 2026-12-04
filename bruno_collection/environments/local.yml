@@ -1,0 +1,11 @@
+name: local
+variables:
+  - name: baseUrl
+    value: http://localhost:8080
+    description: ""
+  - name: userServiceUrl
+    value: http://localhost:8081
+    description: ""
+  - name: grpcAddress
+    value: localhost:50051
+    description: ""

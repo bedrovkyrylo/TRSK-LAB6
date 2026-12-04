@@ -1,0 +1,19 @@
+info:
+  name: RPC invalid params
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rpc"
+  body:
+    type: json
+    data: '{"jsonrpc": "2.0", "method": "create_record", "params": {"amount": -1}, "id": 1}'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

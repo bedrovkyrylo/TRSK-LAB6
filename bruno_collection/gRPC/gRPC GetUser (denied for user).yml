@@ -1,0 +1,16 @@
+info:
+  name: gRPC GetUser (denied for user)
+  type: grpc
+  seq: 4
+
+grpc:
+  url: "{{grpcAddress}}"
+  method: /auth.AuthService/ValidateToken
+  methodType: unary
+  protoFilePath: ../proto/auth.proto
+  metadata:
+    - name: authorization
+      value: Bearer {{accessToken}}
+  message:
+    - title: message 1
+      message: '{"user_id": 2}'

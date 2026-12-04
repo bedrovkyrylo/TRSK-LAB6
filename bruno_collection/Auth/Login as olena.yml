@@ -1,0 +1,24 @@
+info:
+  name: Login as olena
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{userServiceUrl}}/login"
+  body:
+    type: json
+    data: '{"name": "olena", "password": "StrongPass123"}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: bru.setVar("accessToken", res.body.access_token);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

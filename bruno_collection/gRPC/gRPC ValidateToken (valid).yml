@@ -1,0 +1,13 @@
+info:
+  name: gRPC ValidateToken (valid)
+  type: grpc
+  seq: 1
+
+grpc:
+  url: "{{grpcAddress}}"
+  method: /auth.AuthService/ValidateToken
+  methodType: unary
+  protoFilePath: ../proto/auth.proto
+  message:
+    - title: message 1
+      message: '{"token": "{{accessToken}}"}'

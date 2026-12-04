@@ -1,0 +1,19 @@
+info:
+  name: RPC mixed batch
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rpc"
+  body:
+    type: json
+    data: '[{"jsonrpc": "2.0", "method": "get_record", "params": {"record_id": 1}, "id": "a"}, {"jsonrpc": "2.0", "method": "get_record", "params": {"record_id": 999}, "id": "b"}, {"jsonrpc": "2.0", "method": "create_record", "params": {"category_id": 1, "amount": 10}}, {"foo": "bar"}]'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
