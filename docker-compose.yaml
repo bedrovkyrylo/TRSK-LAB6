@@ -26,9 +26,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://users:users@user-db:5432/users
       JWT_SECRET_KEY: dev-only-secret-key-change-me-0123456789abcdef
+      OTEL_SERVICE_NAME: user-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     depends_on:
       user-db:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test:
@@ -67,11 +71,15 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://expense:expense@expense-db:5432/expense
       USER_SERVICE_GRPC_ADDR: user-service:50051
+      OTEL_SERVICE_NAME: expense-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     depends_on:
       expense-db:
         condition: service_healthy
       user-service:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test:
@@ -83,6 +91,55 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.164.0
+    container_name: otel-collector
+    volumes:
+      - ./monitoring/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:2.20.0
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.13.3
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      otel-collector:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.5
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   user_pgdata:
