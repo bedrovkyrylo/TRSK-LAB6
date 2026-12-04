@@ -1,3 +1,5 @@
+import logging
+
 from marshmallow import ValidationError
 from sqlalchemy import or_
 
@@ -12,6 +14,8 @@ from app.schemas import (
     RecordInSchema,
     RecordQuerySchema,
 )
+
+logger = logging.getLogger(__name__)
 
 category_in = CategoryInSchema()
 global_category_in = GlobalCategoryInSchema()
@@ -89,6 +93,14 @@ def create_category(identity, data):
     category = CategoryModel(name=payload["name"], user_id=owner_id)
     db.session.add(category)
     db.session.commit()
+    logger.info(
+        "category created",
+        extra={
+            "category_id": category.id,
+            "owner_id": owner_id,
+            "actor_id": identity["id"],
+        },
+    )
     return category
 
 
@@ -98,6 +110,10 @@ def create_global_category(identity, data):
     category = CategoryModel(name=payload["name"], user_id=None)
     db.session.add(category)
     db.session.commit()
+    logger.info(
+        "global category created",
+        extra={"category_id": category.id, "actor_id": identity["id"]},
+    )
     return category
 
 
@@ -113,6 +129,10 @@ def delete_category(identity, category_id):
             raise _category_not_found(category_id)
     db.session.delete(category)
     db.session.commit()
+    logger.info(
+        "category deleted",
+        extra={"category_id": category_id, "actor_id": identity["id"]},
+    )
 
 
 def create_record(identity, data):
@@ -135,6 +155,16 @@ def create_record(identity, data):
     )
     db.session.add(record)
     db.session.commit()
+    logger.info(
+        "record created",
+        extra={
+            "record_id": record.id,
+            "user_id": user_id,
+            "category_id": payload["category_id"],
+            "amount": float(payload["amount"]),
+            "actor_id": identity["id"],
+        },
+    )
     return record
 
 
@@ -152,6 +182,10 @@ def delete_record(identity, record_id):
     record = get_record(identity, record_id)
     db.session.delete(record)
     db.session.commit()
+    logger.info(
+        "record deleted",
+        extra={"record_id": record_id, "actor_id": identity["id"]},
+    )
 
 
 def list_records(identity, params):
