@@ -1,4 +1,6 @@
 from flask import current_app
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
 from app import services
 from app.errors import ServiceError
@@ -20,6 +22,7 @@ HTTP_TO_RPC_CODE = {
 }
 MAX_BATCH_SIZE = 50
 
+tracer = trace.get_tracer(__name__)
 category_out = CategoryOutSchema()
 record_out = RecordOutSchema()
 
@@ -128,25 +131,39 @@ def _is_valid_request(item):
 
 def _execute(item, identity):
     request_id = item.get("id")
-    handler = METHODS.get(item["method"])
-    if handler is None:
-        return error_response(request_id, METHOD_NOT_FOUND, "Method not found")
+    method = item["method"]
+    with tracer.start_as_current_span(f"jsonrpc {method}") as span:
+        span.set_attribute("rpc.system", "jsonrpc")
+        span.set_attribute("rpc.method", method)
+        handler = METHODS.get(method)
+        if handler is None:
+            span.set_attribute("rpc.jsonrpc.error_code", METHOD_NOT_FOUND)
+            return error_response(
+                request_id, METHOD_NOT_FOUND, "Method not found"
+            )
 
-    params = item.get("params", {})
-    if not isinstance(params, dict):
-        return error_response(
-            request_id, INVALID_PARAMS, "Params must be an object"
-        )
+        params = item.get("params", {})
+        if not isinstance(params, dict):
+            span.set_attribute("rpc.jsonrpc.error_code", INVALID_PARAMS)
+            return error_response(
+                request_id, INVALID_PARAMS, "Params must be an object"
+            )
 
-    try:
-        result = handler(identity, params)
-    except ServiceError as err:
-        return service_error_response(request_id, err)
-    except Exception:
-        db.session.rollback()
-        current_app.logger.exception("Unhandled error in JSON-RPC method")
-        return error_response(request_id, INTERNAL_ERROR, "Internal error")
-    return {"jsonrpc": "2.0", "result": result, "id": request_id}
+        try:
+            result = handler(identity, params)
+        except ServiceError as err:
+            response = service_error_response(request_id, err)
+            span.set_attribute(
+                "rpc.jsonrpc.error_code", response["error"]["code"]
+            )
+            return response
+        except Exception as exc:
+            db.session.rollback()
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR))
+            current_app.logger.exception("Unhandled error in JSON-RPC method")
+            return error_response(request_id, INTERNAL_ERROR, "Internal error")
+        return {"jsonrpc": "2.0", "result": result, "id": request_id}
 
 
 def _process_one(item, identity):

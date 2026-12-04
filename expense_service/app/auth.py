@@ -1,4 +1,5 @@
 from flask import request
+from opentelemetry import trace
 
 from app import user_client
 from app.errors import ServiceError
@@ -14,4 +15,7 @@ def authenticate_request():
     identity = user_client.validate_token(token)
     if identity is None:
         raise ServiceError(401, "unauthorized", "Authorization token is invalid")
+    span = trace.get_current_span()
+    span.set_attribute("enduser.id", str(identity["id"]))
+    span.set_attribute("enduser.role", identity["role"])
     return identity
