@@ -1,0 +1,13 @@
+{
+  "uid": "expense-observability",
+  "title": "Expense Tracker Observability",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": []
+}
