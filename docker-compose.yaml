@@ -1,0 +1,89 @@
+services:
+  user-db:
+    image: postgres:16
+    container_name: user-db
+    environment:
+      POSTGRES_USER: users
+      POSTGRES_PASSWORD: users
+      POSTGRES_DB: users
+    ports:
+      - "5433:5432"
+    volumes:
+      - user_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U users -d users"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  user-service:
+    build: ./user_service
+    image: user-service
+    container_name: user-service
+    ports:
+      - "8081:8081"
+      - "50051:50051"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://users:users@user-db:5432/users
+      JWT_SECRET_KEY: dev-only-secret-key-change-me-0123456789abcdef
+    depends_on:
+      user-db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8081/healthz/live')"
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  expense-db:
+    image: postgres:16
+    container_name: expense-db
+    environment:
+      POSTGRES_USER: expense
+      POSTGRES_PASSWORD: expense
+      POSTGRES_DB: expense
+    ports:
+      - "5434:5432"
+    volumes:
+      - expense_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expense -d expense"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  expense-service:
+    build: ./expense_service
+    image: expense-service
+    container_name: expense-service
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://expense:expense@expense-db:5432/expense
+      USER_SERVICE_GRPC_ADDR: user-service:50051
+    depends_on:
+      expense-db:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz/live')"
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  user_pgdata:
+  expense_pgdata:
