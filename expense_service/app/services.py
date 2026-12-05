@@ -3,7 +3,7 @@ import logging
 from marshmallow import ValidationError
 from sqlalchemy import or_
 
-from app import user_client
+from app import metrics, user_client
 from app.errors import ServiceError
 from app.models import CategoryModel, RecordModel, db
 from app.roles import ROLE_ADMIN, ROLE_USER
@@ -93,6 +93,7 @@ def create_category(identity, data):
     category = CategoryModel(name=payload["name"], user_id=owner_id)
     db.session.add(category)
     db.session.commit()
+    metrics.record_category_created("personal")
     logger.info(
         "category created",
         extra={
@@ -110,6 +111,7 @@ def create_global_category(identity, data):
     category = CategoryModel(name=payload["name"], user_id=None)
     db.session.add(category)
     db.session.commit()
+    metrics.record_category_created("global")
     logger.info(
         "global category created",
         extra={"category_id": category.id, "actor_id": identity["id"]},
@@ -155,6 +157,7 @@ def create_record(identity, data):
     )
     db.session.add(record)
     db.session.commit()
+    metrics.record_record_created(identity["role"], payload["amount"])
     logger.info(
         "record created",
         extra={
@@ -182,6 +185,7 @@ def delete_record(identity, record_id):
     record = get_record(identity, record_id)
     db.session.delete(record)
     db.session.commit()
+    metrics.record_record_deleted(identity["role"])
     logger.info(
         "record deleted",
         extra={"record_id": record_id, "actor_id": identity["id"]},
