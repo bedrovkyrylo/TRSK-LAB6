@@ -1,10 +1,15 @@
+import logging
 import os
+import time
 
 import grpc
 
+from app import metrics
 from app.errors import ServiceError
 from app.grpc_gen import auth_pb2, auth_pb2_grpc
 from app.interceptors import AuthMetadataClientInterceptor, TracingClientInterceptor
+
+logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 3
 
@@ -28,20 +33,34 @@ def _unavailable():
     )
 
 
+def _observe(grpc_method, started, outcome):
+    metrics.record_user_service_call(
+        grpc_method, outcome, time.perf_counter() - started
+    )
+
+
 def validate_token(token):
+    started = time.perf_counter()
     try:
         response = _get_stub().ValidateToken(
             auth_pb2.ValidateTokenRequest(token=token),
             timeout=TIMEOUT_SECONDS,
         )
-    except grpc.RpcError:
+    except grpc.RpcError as error:
+        _observe("ValidateToken", started, error.code().name.lower())
+        logger.warning(
+            "user service call failed",
+            extra={"grpc_method": "ValidateToken", "grpc_code": error.code().name},
+        )
         raise _unavailable() from None
+    _observe("ValidateToken", started, "ok")
     if not response.is_valid:
         return None
     return {"id": int(response.user_id), "role": response.roles[0]}
 
 
 def get_user(user_id):
+    started = time.perf_counter()
     try:
         response = _get_stub().GetUser(
             auth_pb2.GetUserRequest(user_id=user_id),
@@ -49,6 +68,7 @@ def get_user(user_id):
         )
     except grpc.RpcError as error:
         code = error.code()
+        _observe("GetUser", started, code.name.lower())
         if code == grpc.StatusCode.PERMISSION_DENIED:
             raise ServiceError(
                 403, "forbidden", "Access denied: insufficient privileges"
@@ -57,7 +77,12 @@ def get_user(user_id):
             raise ServiceError(
                 401, "unauthorized", "Authorization token is invalid"
             ) from None
+        logger.warning(
+            "user service call failed",
+            extra={"grpc_method": "GetUser", "grpc_code": code.name},
+        )
         raise _unavailable() from None
+    _observe("GetUser", started, "ok")
     if not response.exists:
         return None
     return {"id": response.user_id, "name": response.name, "role": response.role}
