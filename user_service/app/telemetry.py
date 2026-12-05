@@ -11,6 +11,7 @@ from opentelemetry.instrumentation.flask import FlaskInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -18,6 +19,16 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from app.models import db
 
 METRIC_EXPORT_INTERVAL_MS = 5000
+DURATION_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
+
+
+def metric_views():
+    return [
+        View(
+            instrument_name="app.http.request.duration",
+            aggregation=ExplicitBucketHistogramAggregation(DURATION_BUCKETS),
+        ),
+    ]
 
 
 def init_telemetry(app, default_service_name):
@@ -38,7 +49,11 @@ def init_telemetry(app, default_service_name):
         export_interval_millis=METRIC_EXPORT_INTERVAL_MS,
     )
     metrics.set_meter_provider(
-        MeterProvider(resource=resource, metric_readers=[metric_reader])
+        MeterProvider(
+            resource=resource,
+            metric_readers=[metric_reader],
+            views=metric_views(),
+        )
     )
 
     FlaskInstrumentor().instrument_app(app, excluded_urls="healthz")
