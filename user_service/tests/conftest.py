@@ -4,6 +4,15 @@ from pathlib import Path
 
 import grpc
 import pytest
+from opentelemetry import metrics as otel_metrics
+from opentelemetry import trace
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
@@ -33,6 +42,20 @@ def ensure_database(url):
         if not exists:
             connection.execute(text(f'CREATE DATABASE "{target.database}"'))
     engine.dispose()
+
+
+def _data_points(reader, name):
+    data = reader.get_metrics_data()
+    if data is None:
+        return []
+    return [
+        point
+        for resource_metrics in data.resource_metrics
+        for scope_metrics in resource_metrics.scope_metrics
+        for metric in scope_metrics.metrics
+        if metric.name == name
+        for point in metric.data.data_points
+    ]
 
 
 @pytest.fixture(scope="session")
@@ -124,14 +147,76 @@ def olena(create_user):
 
 
 @pytest.fixture(scope="session")
-def grpc_stub(flask_app):
+def span_exporter():
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+    return exporter
+
+
+@pytest.fixture(scope="session")
+def metric_reader():
+    from app.telemetry import metric_views
+
+    reader = InMemoryMetricReader()
+    otel_metrics.set_meter_provider(
+        MeterProvider(metric_readers=[reader], views=metric_views())
+    )
+    return reader
+
+
+@pytest.fixture
+def counter_value(metric_reader):
+    def read(name, **attributes):
+        return sum(
+            point.value
+            for point in _data_points(metric_reader, name)
+            if dict(point.attributes or {}) == attributes
+        )
+
+    return read
+
+
+@pytest.fixture
+def histogram_stats(metric_reader):
+    def read(name, **attributes):
+        points = [
+            point
+            for point in _data_points(metric_reader, name)
+            if dict(point.attributes or {}) == attributes
+        ]
+        return {
+            "count": sum(point.count for point in points),
+            "sum": sum(point.sum for point in points),
+        }
+
+    return read
+
+
+@pytest.fixture
+def histogram_bounds(metric_reader):
+    def read(name):
+        points = _data_points(metric_reader, name)
+        return tuple(points[0].explicit_bounds) if points else None
+
+    return read
+
+
+@pytest.fixture(scope="session")
+def grpc_stub(flask_app, span_exporter):
+    from opentelemetry.instrumentation.grpc import server_interceptor
+
     from app.grpc_gen import auth_pb2_grpc
     from app.grpc_server import METHOD_ROLES, AuthServicer, resolve_identity
     from app.interceptors import RBACServerInterceptor
 
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=4),
-        interceptors=(RBACServerInterceptor(METHOD_ROLES, resolve_identity),),
+        interceptors=[
+            server_interceptor(),
+            RBACServerInterceptor(METHOD_ROLES, resolve_identity),
+        ],
     )
     auth_pb2_grpc.add_AuthServiceServicer_to_server(AuthServicer(), server)
     port = server.add_insecure_port("127.0.0.1:0")
