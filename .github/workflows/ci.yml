@@ -32,6 +32,63 @@ jobs:
       - name: Build Docker images
         run: docker compose build
 
+  validate-monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate OpenTelemetry Collector configuration
+        run: >
+          docker run --rm
+          -v "$PWD/monitoring/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro"
+          otel/opentelemetry-collector-contrib:0.164.0
+          validate --config=/etc/otelcol-contrib/config.yaml
+
+      - name: Validate Prometheus configuration
+        run: >
+          docker run --rm --entrypoint promtool
+          -v "$PWD/monitoring/prometheus:/etc/prometheus:ro"
+          prom/prometheus:v3.13.3
+          check config /etc/prometheus/prometheus.yml
+
+      - name: Validate Grafana provisioning and dashboard
+        run: |
+          python -m pip install pyyaml
+          python - <<'EOF'
+          import json
+          from pathlib import Path
+
+          import yaml
+
+          root = Path("monitoring/grafana")
+          datasources = yaml.safe_load(
+              (root / "provisioning/datasources/datasources.yaml").read_text()
+          )
+          uids = {item["uid"] for item in datasources["datasources"]}
+          providers = yaml.safe_load(
+              (root / "provisioning/dashboards/dashboards.yaml").read_text()
+          )
+          provider_path = providers["providers"][0]["options"]["path"]
+          compose = yaml.safe_load(Path("docker-compose.yaml").read_text())
+          mounts = {
+              host: container
+              for host, container, *_ in (
+                  volume.split(":") for volume in compose["services"]["grafana"]["volumes"]
+              )
+          }
+          assert mounts["./monitoring/grafana/dashboards"] == provider_path
+          dashboard = json.loads((root / "dashboards/expense_dashboard.json").read_text())
+          ids = [panel["id"] for panel in dashboard["panels"]]
+          assert len(ids) == len(set(ids)), "duplicate panel ids"
+          for panel in dashboard["panels"]:
+              assert panel["datasource"]["uid"] in uids
+              for target in panel["targets"]:
+                  assert target["datasource"]["uid"] in uids
+                  assert target["expr"].strip()
+          print(len(ids), "panels validated")
+          EOF
+
   test:
     name: test (${{ matrix.service }})
     runs-on: ubuntu-latest
