@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -9,6 +10,7 @@ from marshmallow import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from app import metrics
 from app.auth import (
     ROLE_ADMIN,
     ROLE_AUDITOR,
@@ -27,6 +29,8 @@ from app.schemas import (
     RoleUpdateSchema,
     UserOutSchema,
 )
+
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]
@@ -118,9 +122,16 @@ def register():
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
+        metrics.record_registration("conflict")
+        logger.warning(
+            "registration rejected: name already taken",
+            extra={"user_name": data["name"]},
+        )
         return error_response(
             "conflict", f"User '{data['name']}' already exists", 409
         )
+    metrics.record_registration("created")
+    logger.info("user registered", extra={"user_id": user.id})
     return jsonify(user_out.dump(user)), 201
 
 
@@ -133,8 +144,12 @@ def login():
 
     user = UserModel.query.filter_by(name=data["name"]).first()
     if user is None or not verify_password(data["password"], user.password_hash):
+        metrics.record_login("failure")
+        logger.warning("login failed", extra={"user_name": data["name"]})
         return error_response("unauthorized", "Invalid name or password", 401)
 
+    metrics.record_login("success")
+    logger.info("login succeeded", extra={"user_id": user.id})
     token = create_access_token(
         identity=str(user.id), additional_claims={"roles": [user.role]}
     )
@@ -167,6 +182,10 @@ def delete_user(user_id):
         return error_response("not_found", f"User {user_id} not found", 404)
     db.session.delete(user)
     db.session.commit()
+    logger.info(
+        "user deleted",
+        extra={"user_id": user_id, "actor_id": current_user_id()},
+    )
     return "", 204
 
 
@@ -183,6 +202,15 @@ def update_user_role(user_id):
         return error_response("not_found", f"User {user_id} not found", 404)
     user.role = data["role"]
     db.session.commit()
+    metrics.record_role_change(data["role"])
+    logger.info(
+        "user role changed",
+        extra={
+            "user_id": user_id,
+            "role": data["role"],
+            "actor_id": current_user_id(),
+        },
+    )
     return jsonify(user_out.dump(user)), 200
 
 

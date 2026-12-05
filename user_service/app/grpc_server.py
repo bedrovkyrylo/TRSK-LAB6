@@ -8,6 +8,7 @@ from flask_jwt_extended.exceptions import JWTExtendedException
 from jwt.exceptions import PyJWTError
 from opentelemetry.instrumentation.grpc import server_interceptor
 
+from app import metrics
 from app.auth import ROLE_ADMIN, ROLE_AUDITOR
 from app.grpc_gen import auth_pb2, auth_pb2_grpc
 from app.interceptors import RBACServerInterceptor
@@ -43,8 +44,10 @@ class AuthServicer(auth_pb2_grpc.AuthServiceServicer):
         token = request.token.removeprefix("Bearer ").strip()
         identity = resolve_identity(token)
         if identity is None:
+            metrics.record_token_validation("invalid")
             logger.warning("token validation failed")
             return auth_pb2.ValidateTokenResponse(is_valid=False)
+        metrics.record_token_validation("valid")
         logger.info(
             "token validated",
             extra={"user_id": identity["id"], "role": identity["role"]},
