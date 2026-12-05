@@ -160,12 +160,13 @@ def _dispatch(item, identity, span):
 
 def _execute(item, identity):
     method = item["method"]
-    with tracer.start_as_current_span(f"jsonrpc {method}") as span:
+    label = method if method in METHODS else "unknown"
+    with tracer.start_as_current_span(f"jsonrpc {label}") as span:
         span.set_attribute("rpc.system", "jsonrpc")
-        span.set_attribute("rpc.method", method)
+        span.set_attribute("rpc.method", method[:64])
         response = _dispatch(item, identity, span)
     outcome = "error" if "error" in response else "success"
-    metrics.record_jsonrpc(method if method in METHODS else "unknown", outcome)
+    metrics.record_jsonrpc(label, outcome)
     return response
 
 
