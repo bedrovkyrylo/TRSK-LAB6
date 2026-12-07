@@ -1,7 +1,3 @@
-# Expense Tracker: спостережуваність
-
-Лабораторна робота №6: OpenTelemetry для двох мікросервісів. Трасування (Jaeger), метрики (Prometheus), дашборд Grafana та JSON-логи з `trace_id`.
-
 ## Запуск через Docker Compose
 
 Потрібні Git, Docker і Docker Compose.
@@ -47,15 +43,9 @@
 - Prometheus: http://localhost:9090
 - Grafana: http://localhost:3000 (логін `admin`, пароль `admin`)
 
-## Як це працює
-
-Обидва сервіси надсилають трасування й метрики в OpenTelemetry Collector (порт 4317). Колектор передає трасування в Jaeger, а метрики віддає Prometheus на порту 8889. Grafana бере дані з Prometheus.
-
 ## Трасування
 
 Створюються spans для HTTP-запитів, SQL-запитів, gRPC-викликів і кожного методу JSON-RPC. Контекст передається за стандартом W3C Trace Context: у metadata gRPC-виклику Expense Service додає `traceparent`, а User Service продовжує той самий trace. Тому в Jaeger запит із двох сервісів це одне дерево.
-
-Подивитися: у Jaeger вибрати сервіс `expense-service` і натиснути **Find Traces**.
 
 ## Метрики
 
